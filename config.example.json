@@ -1,0 +1,31 @@
+{
+  "wechat_dir": "C:\\Program Files\\Tencent\\Weixin",
+  "data_dir": "C:\\Users\\YOUR_NAME\\Documents\\xwechat_files",
+  "pythonw": "C:\\Python313\\pythonw.exe",
+  "shortcut_dir": "C:\\Users\\YOUR_NAME\\Desktop",
+  "state_dir": "state",
+  "accounts": [
+    {
+      "key": "green",
+      "label": "账号 A（绿）",
+      "exe": "Weixin.exe",
+      "wxid": "wxid_aaaaaaaaaaaaaaaa",
+      "title": "微信-A（绿）",
+      "tray_tip": "微信-A（绿色）",
+      "shortcut_name": "微信-A.lnk",
+      "icon": "icons/wechat_green.ico",
+      "uid": 1
+    },
+    {
+      "key": "blue",
+      "label": "账号 B（蓝）",
+      "exe": "WeixinBlue.exe",
+      "wxid": "wxid_bbbbbbbbbbbbbbbb",
+      "title": "微信-B（蓝）",
+      "tray_tip": "微信-B（蓝色）",
+      "shortcut_name": "微信-B.lnk",
+      "icon": "icons/wechat_blue.ico",
+      "uid": 2
+    }
+  ]
+}

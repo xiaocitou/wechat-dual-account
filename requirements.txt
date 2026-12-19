@@ -1,0 +1,4 @@
+pywin32>=306
+psutil>=5.9
+uiautomation>=2.0
+pefile>=2023.2.7

@@ -1,0 +1,12 @@
+config.json
+state/
+creds/
+logs/
+*.log
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+Thumbs.db
+desktop.ini
