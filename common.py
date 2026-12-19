@@ -63,6 +63,8 @@ def load_config():
         keys.add(key)
         acc["exe"] = _resolve(cfg["wechat_dir"], acc["exe"])
         acc["icon"] = _resolve(base, acc["icon"])
+        if acc.get("tray_icon"):
+            acc["tray_icon"] = _resolve(base, acc["tray_icon"])
         acc.setdefault("uid", i + 1)
         acc.setdefault("label", acc["title"])
         acc.setdefault("tray_tip", acc["title"])

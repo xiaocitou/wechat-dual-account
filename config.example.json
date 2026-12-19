@@ -25,6 +25,7 @@
       "tray_tip": "微信-B（蓝色）",
       "shortcut_name": "微信-B.lnk",
       "icon": "icons/wechat_blue.ico",
+      "tray_icon": "icons/wechat_blue.ico",
       "uid": 2
     }
   ]

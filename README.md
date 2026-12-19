@@ -12,9 +12,10 @@ Windows 微信 4.x 双账号**独立登录态 + 开机免扫码自启 + 绿/蓝�
 - 两个账号使用不同的 exe 与凭证快照，互不覆盖：
   - `Weixin.exe` → 账号 A（绿色图标 / 标题「微信-A（绿）」）
   - `WeixinBlue.exe` → 账号 B（蓝色图标 / 标题「微信-B（蓝）」）
-- 任务栏窗口图标 + 通知区托盘图标均一绿一蓝；点击托盘对应图标直接唤回对应账号窗口。
+- 任务栏窗口图标一绿一蓝；**通知区托盘图标保留微信原生图标**：绿色账号原样不动，蓝色账号由守护程序在 Explorer 图像列表里原位换成蓝色图标。
+- 托盘图标的左键打开/隐藏、右键菜单、悬停提示全部走微信原生逻辑，不再是“点半天没反应、右键菜单也不对”的替身图标。
 - 自动点击使用后台 `PostMessage`，不移动鼠标、不抢前台焦点；带办公优先闸门（用户正在使用电脑时可选择等待或放弃）。
-- 某个账号实例被关闭/不在线时，点击它的托盘图标会在后台自动补启动。
+- 某个账号实例被关闭/不在线时，可执行 `python wechat_dual.py start <key>` 在后台只补启动该账号（原生图标不会在进程退出后残留，因此不靠点托盘补启动）。
 
 ## 原理
 
@@ -29,7 +30,7 @@ flowchart LR
     P1 --> C[后台 PostMessage 点进入微信]
     P2 --> C
     G1[wechat_icons_guard.py] --> T1[WM_SETICON / 标题区分任务栏图标]
-    G2[wechat_tray_guard.py] --> T2[Shell_NotifyIcon 注册绿/蓝托盘图标<br/>隐藏微信自绘原图标]
+    G2[wechat_tray_guard.py] --> T2[Explorer 图像列表原位替换蓝账号托盘图标<br/>绿账号保留微信原生图标]
 ```
 
 | 问题 | 实测结论 |
@@ -39,7 +40,7 @@ flowchart LR
 | 目录联接会不会被微信占用 | 微信运行中仍可 `os.rmdir` + `CreateJunction` 切换；进程启动后读取的是各自那份凭证 |
 | 两张微信怎么区分（进程） | 复制 `Weixin.exe` 为 `WeixinBlue.exe` 同目录，按 exe 名绑定颜色/账号；可选把副本内绿色图标资源重着色为蓝色 |
 | 任务栏窗口图标 | 跨进程 `WM_SETICON` 可生效；由 `wechat_icons_guard.py` 按 exe 名刷新 |
-| 通知区托盘图标 | 微信 4.x 为自绘，改 exe 资源、`NIM_MODIFY`、替换 Explorer 图像列表都不可靠；最终改为守护程序隐藏原图标，自建 `Shell_NotifyIconW(NIM_ADD)` 图标 |
+| 通知区托盘图标 | 微信 4.x 托盘为自绘：改 exe 资源、外部 `NIM_MODIFY` 均无效；自建 `Shell_NotifyIconW` 替身图标会丢失原生左/右键行为且受前台窗口限制；最终改为在 **Explorer 进程内**调用 `ImageList_ReplaceIcon` 原位替换蓝账号图标槽，绿账号保留原生图标，守护每 4 秒复查重绘 |
 | 正常退出微信 | `WM_CLOSE` 只会隐藏到托盘；用 `WM_QUERYENDSESSION` + `WM_ENDSESSION` 让微信正常写盘退出，避免破坏登录态 |
 | 自动点「进入微信」 | `uiautomation` 找到按钮后，直接用 `PostMessage(WM_MOUSEMOVE/WM_LBUTTONDOWN/WM_LBUTTONUP)` 发到登录窗客户区，不移动系统鼠标 |
 | 隐藏到托盘的窗口 | 主窗会变成 `IsIconic=True`、坐标 `(-25600,-25600)`、尺寸 `159×27` 的特殊状态；用 `ShowWindow(SW_RESTORE)` 可唤回，且不能要求窗口“可见” |
@@ -81,7 +82,8 @@ python make_icons.py
   - `exe`：`Weixin.exe` 和 `WeixinBlue.exe`
   - `wxid`：你的微信内部 ID（在 `xwechat_files\wxid_*` 目录名里可以找到；用于把运行中进程映射回账号）
   - `title` / `tray_tip` / `icon` / `shortcut_name`：界面显示名、图标、快捷方式文件名
-  - `uid`：托盘图标 ID，两个账号不能相同，默认 `1` / `2`
+  - `tray_icon`（可选）：填写后在 Explorer 托盘图像列表里把该账号的原生托盘图标原位换成这个 ICO（如蓝色 `icons/wechat_blue.ico`）；**不填则保留微信原生图标**（示例中绿色账号不填）。两个账号最多只给一个账号设置，保持一绿一蓝。
+  - `uid`：用于兼容旧版替身图标方案的 ID，保留即可，两个账号不要相同，默认 `1` / `2`
 
 ### 2. 准备蓝色 exe
 
@@ -162,13 +164,11 @@ python install_autostart.py uninstall # 移除开机自启
 
 ## 常见问题与坑
 
-- **点托盘图标没反应**
-  1. 确认守护进程在跑：`python wechat_dual.py status`。
-  2. 若对应账号进程不在线，点击图标会后台调用 `start <key>` 拉起；等 10~20 秒。
-  3. 若进程在线但窗口停在 `159×27 @(-25600,-25600)`，守护会用 `SW_RESTORE` 唤回；仍无效可运行 `python wechat_dual.py start <key>` 或查看 `state\logs\tray_guard.log`。
+- **点托盘图标没反应 / 右键菜单不对**：本仓库现在保留微信原生托盘图标，左键与右键菜单由微信自己处理。若仍是旧版替身行为，先结束旧的 `wechat_tray_guard.py` 进程（新守护启动时会自动把旧版隐藏的原图标恢复显示），再运行 `python wechat_tray_guard.py once` 验证；日志在 `state\logs\tray_guard.log`，成功应出现 `recolor <key> ... result=2`（未设置 `tray_icon` 的账号不会着色，保留原生绿色）。
+- **蓝色托盘图标偶尔变回绿色**：微信或 Explorer 刷新图标后会重绘，守护每 4 秒复查并重新上色；若长时间没恢复，确认守护进程在跑。
 - **快捷方式点了没反应**：重新运行 `python make_shortcuts.py`，确认目标 `pythonw.exe`、脚本路径均存在；不要把仓库放到移动硬盘/已卸载盘符。
 - **两个账号变成同一个**：检查启动前 `all_users/config` junction 是否指向正确快照；重新执行 `snapshot` 并核对两个快照文件哈希不同。
-- **托盘新图标没有未读红点**：新图标是守护程序自绘的状态入口，不等同于微信内部未读提示；可点图标打开真实微信窗口查看。
+- **颜色方案**：绿色账号保留微信原生绿色图标；蓝色账号用配置的 `tray_icon` 重着色，不创建替身图标、不隐藏原图标、不抢前台焦点。
 - **开机自启和手动双击同时发生**：全局互斥锁保证只跑一次，第二个进程会直接退出。
 - **不要用无锁的多开器与本脚本混用**：多个启动器会争抢 `all_users/config` 和 exe 实例。
 
