@@ -40,17 +40,25 @@ def main():
     args = ap.parse_args()
     src = os.path.abspath(args.src)
     dst = os.path.abspath(args.dst)
-    if src == dst:
+    if os.path.normcase(src) == os.path.normcase(dst):
         raise SystemExit("src and dst must be different files")
     if not os.path.isfile(src):
         raise SystemExit("source not found: " + src)
     if os.path.dirname(src).lower() != os.path.dirname(dst).lower():
-        raise SystemExit("dst must be in the same directory as src")
-    shutil.copy2(src, dst)
+        raise SystemExit("dst must be in the same directory as src (WeChat requires version DLLs beside the exe)")
+    try:
+        shutil.copy2(src, dst)
+    except PermissionError:
+        raise SystemExit(
+            "Permission denied writing %s.\n"
+            "Close WeChat first and run this command from an elevated terminal "
+            "(right-click Terminal -> Run as administrator)." % dst
+        )
     try:
         import pefile
     except ImportError:
         print("pefile not installed; plain copy created:", dst)
+        print("(guards still distinguish taskbar and tray icons, so this is fine)")
         return
     data = bytearray(open(dst, "rb").read())
     pe = pefile.PE(data=bytes(data), fast_load=True)

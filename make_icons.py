@@ -65,10 +65,18 @@ def make_ico(path, bg, fg):
     print("wrote", path, os.path.getsize(path), "bytes")
 
 
-def main():
+def generate():
+    """Generate the default green/blue chat-bubble icons; returns their paths."""
     os.makedirs(OUT_DIR, exist_ok=True)
-    make_ico(os.path.join(OUT_DIR, "wechat_green.ico"), (7, 193, 96), (255, 255, 255))
-    make_ico(os.path.join(OUT_DIR, "wechat_blue.ico"), (30, 90, 200), (255, 255, 255))
+    green = os.path.join(OUT_DIR, "wechat_green.ico")
+    blue = os.path.join(OUT_DIR, "wechat_blue.ico")
+    make_ico(green, (7, 193, 96), (255, 255, 255))
+    make_ico(blue, (30, 90, 200), (255, 255, 255))
+    return green, blue
+
+
+def main():
+    generate()
 
 
 if __name__ == "__main__":

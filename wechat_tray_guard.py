@@ -48,8 +48,13 @@ TB_GETBUTTON = 0x417
 TB_BUTTONCOUNT = 0x418
 TB_GETIMAGELIST = 0x431
 TB_HIDEBUTTON = 0x404
-TRAY_WINDOW_CLASS = "Qt51514WxTrayIconMessageWindowClass"
-REAPPLY_INTERVAL = 4.0
+TRAY_WINDOW_KEYWORD = "TrayIconMessageWindow"
+REAPPLY_INTERVAL = 6.0
+
+
+def is_tray_class(cls):
+    # Tolerate Qt version changes across WeChat builds (e.g. Qt51514WxTray...).
+    return cls.startswith("Qt") and TRAY_WINDOW_KEYWORD in cls
 
 k32 = ctypes.windll.kernel32
 u32 = ctypes.windll.user32
@@ -203,7 +208,7 @@ def enumerate_entries():
                 except Exception:
                     continue
                 # Only accept WeChat's own tray message window, ignore substitutes.
-                if cls != TRAY_WINDOW_CLASS:
+                if not is_tray_class(cls):
                     continue
                 _, owner = win32process.GetWindowThreadProcessId(hwnd)
                 acct = account_of_pid(owner)
@@ -389,7 +394,22 @@ def apply_recolor(entry, ico_path):
         k32.CloseHandle(hp)
 
 
+def _prune_caches():
+    names = {os.path.basename(a["exe"]).lower() for a in ACCOUNTS}
+    for pid in list(_pid_acct):
+        try:
+            p = psutil.Process(pid)
+            if (p.name() or "").lower() not in names or not p.is_running():
+                _pid_acct.pop(pid, None)
+        except Exception:
+            _pid_acct.pop(pid, None)
+    for pid in list(_func_cache):
+        if not psutil.pid_exists(pid):
+            _func_cache.pop(pid, None)
+
+
 def tick():
+    _prune_caches()
     try:
         entries = enumerate_entries()
     except Exception as e:
@@ -401,6 +421,9 @@ def tick():
             log_event("unhide %s hwnd=%s" % (acct, hex(entry["hwnd"])))
         ico = RECOLOR.get(acct)
         if not ico:
+            continue
+        if not os.path.isfile(ico):
+            _log_throttled("tray_icon missing: %s" % ico)
             continue
         key = (entry["epid"], entry["hwnd"], entry["tb"], entry["bitmap"], entry["himl"])
         st = _state.get(acct)
@@ -507,6 +530,9 @@ def main():
     if cmd == "stop":
         print("stopped" if stop_running() else "not running")
         return
+    if sys.maxsize <= 2 ** 32:
+        print("ERROR: 64-bit Python is required for native tray recoloring")
+        sys.exit(2)
     try:
         CFG = load_config()
     except ConfigError as e:
