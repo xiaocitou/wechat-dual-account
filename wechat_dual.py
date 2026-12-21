@@ -578,10 +578,20 @@ def auto_enter(timeout=90, pid=None):
             time.sleep(1.0)
         time.sleep(0.6)
     wins = [x for x in wechat_windows() if pid is None or x.pid == pid]
-    log(
-        "auto_enter TIMEOUT pid=%s mains=%d logins=%d"
-        % (pid, sum(1 for x in wins if is_main_win(x)), sum(1 for x in wins if is_login_win(x)))
-    )
+    n_main = sum(1 for x in wins if is_main_win(x))
+    n_login = sum(1 for x in wins if is_login_win(x))
+    log("auto_enter TIMEOUT pid=%s mains=%d logins=%d" % (pid, n_main, n_login))
+    if n_login > 0:
+        msg = (
+            "HINT: 窗口停在登录界面，后台点击「进入微信」无效——"
+            "登录态可能已失效（常见于异常关机/断电/死机、换设备或触发微信安全验证）。"
+            "请手动扫码登录该账号一次；之后正常关机即可恢复开机自动上线。"
+        )
+        log(msg)
+        try:
+            print(msg)
+        except Exception:
+            pass
     return False
 
 
