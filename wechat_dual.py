@@ -312,6 +312,37 @@ def wait_office_idle(need=6.0, timeout=120.0):
         time.sleep(0.5)
 
 
+def _tcp_online(host="weixin.qq.com", port=443, timeout=3.0):
+    import socket
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def wait_network(timeout=180.0, interval=1.0):
+    """Wait until WeChat servers are reachable before spawning instances.
+
+    If WeChat launches while offline, it fails to validate the cached login,
+    shows the QR page, and never retries after the network comes back.
+    """
+    t0 = time.time()
+    logged = False
+    while True:
+        if _tcp_online():
+            if logged:
+                log("network ready after %.1fs" % (time.time() - t0))
+            return True
+        if not logged:
+            log("waiting for network before launching WeChat ...")
+            logged = True
+        if time.time() - t0 >= timeout:
+            log("WARN network not ready after %.0fs, continue anyway" % timeout)
+            return False
+        time.sleep(interval)
+
+
 # --------------------------------------------------------------------------- #
 # Credentials / junction
 # --------------------------------------------------------------------------- #
@@ -584,8 +615,9 @@ def auto_enter(timeout=90, pid=None):
     if n_login > 0:
         msg = (
             "HINT: 窗口停在登录界面，后台点击「进入微信」无效——"
-            "登录态可能已失效（常见于异常关机/断电/死机、换设备或触发微信安全验证）。"
-            "请手动扫码登录该账号一次；之后正常关机即可恢复开机自动上线。"
+            "登录态可能已失效（常见于异常关机/断电/死机、换设备或触发微信安全验证），"
+            "或启动时网络未就绪导致缓存登录未校验。请先确认网络可用后重试 boot --force；"
+            "仍为二维码则手动扫码登录该账号一次，之后正常关机即可恢复开机自动上线。"
         )
         log(msg)
         try:
@@ -662,6 +694,7 @@ def start_account(key, timeout=40):
     if key in procs:
         log("%s already running pid=%d" % (key, procs[key]))
         return True
+    wait_network(20.0)
     set_cred(key)
     pid = spawn(acc["exe"])
     if not pid:
@@ -741,6 +774,25 @@ def _boot(login=False, force=False):
             log("=== boot aborted: residual WeChat did not exit gracefully; run: python wechat_dual.py stop --force ===")
             return False
 
+    net_ok = wait_network(180.0 if login else 30.0)
+    ok = _launch_all()
+    if not ok and not net_ok and wait_network(45.0):
+        # Offline at first launch -> WeChat is stuck on the QR page; retry once now that network is up.
+        log("network became ready after offline launch; restarting WeChat once")
+        if not graceful_close(8):
+            log("=== boot retry skipped: residual WeChat did not exit gracefully ===")
+            return False
+        time.sleep(1.0)
+        ok = _launch_all()
+    online = running_multi_accounts()
+    if ok and len(online) >= len(account_list()):
+        log("=== boot done: both online (%s) ===" % ",".join("%s=%d" % kv for kv in sorted(online.items())))
+    else:
+        log("=== boot incomplete: online=%s ===" % sorted(online.keys()))
+    return len(online) >= len(account_list())
+
+
+def _launch_all():
     for i, acc in enumerate(account_list()):
         try:
             set_cred(acc["key"])
@@ -754,15 +806,8 @@ def _boot(login=False, force=False):
             log("WARN %s window not detected" % acc["key"])
         if i + 1 < len(account_list()):
             time.sleep(2.0)
-
     ensure_guards()
-    auto_enter(100)
-    online = running_multi_accounts()
-    if len(online) >= len(account_list()):
-        log("=== boot done: both online (%s) ===" % ",".join("%s=%d" % kv for kv in sorted(online.items())))
-    else:
-        log("=== boot incomplete: online=%s ===" % sorted(online.keys()))
-    return len(online) >= len(account_list())
+    return auto_enter(100)
 
 
 # --------------------------------------------------------------------------- #

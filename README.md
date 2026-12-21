@@ -126,6 +126,7 @@ python wechat_dual.py install
 | 自动点「进入微信」没点到 | 确认已安装 `uiautomation`；`doctor` 会检查依赖。不要用管理员权限运行脚本去点非管理员的微信（Windows UIPI 会拦截消息） |
 | 高 DPI 缩放后点错窗口 | 已按 DPI 逻辑尺寸分类；仍异常可运行 `status` 看窗口的 `logical=` 尺寸 |
 | 换电脑或凭证过期 | `start <key>` 拉起对应账号按微信流程重新扫码即可；junction 机制下新登录态会直接写回 `state/creds/<key>` |
+| 开机后两个窗口都停在二维码页（网络慢/Wi‑Fi 刚开机） | 自动启动现在会先等能连上微信服务器再拉起微信；如果仍遇到（例如启动后断网又恢复），`boot` 会在网络就绪后重试一次。日志出现 `waiting for network before launching WeChat ...` → `network ready after Ns` 即生效 |
 | 上次是正常关机，这次开机却还要扫码 | 先确认上次是否真的正常关机：断电、死机、长按电源、强制重启会让 Windows 记录「上次关闭是意外的」，微信服务端判定会话失效，**本地任何文件备份都救不回来**，只能重扫一次。重扫后 `%APPDATA%\Tencent\xwechat\login\<wxid>\key_info.dat` 与 `all_users\login\<wxid>\key_info.db*` 会自动更新（不用重新 `snapshot`），此后正常关机即可继续免扫码。日志出现 `auto_enter TIMEOUT ... logins=N` 时也会给出这条 HINT |
 
 > 已知边界：本项目只面向「在同一台电脑上拥有/管理的两个微信账号」，不绕过微信的扫码、设备验证或风控；修改客户端副本（`WeixinBlue.exe`）和登录态可能违反微信服务条款并带来账号风险，请自行评估；与腾讯官方无关。微信 4.x 升级后若目录结构或窗口类名变化，可能需要更新脚本；`doctor` 会帮你先定位哪一环断了。
