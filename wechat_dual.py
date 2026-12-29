@@ -344,6 +344,82 @@ def wait_network(timeout=180.0, interval=1.0):
 
 
 # --------------------------------------------------------------------------- #
+# Executable version sync (WeChat auto-upgrade)
+# --------------------------------------------------------------------------- #
+class _VS_FIXEDFILEINFO(ctypes.Structure):
+    _fields_ = [("dwSignature", w.DWORD), ("dwStrucVersion", w.DWORD),
+                ("dwFileVersionMS", w.DWORD), ("dwFileVersionLS", w.DWORD),
+                ("dwProductVersionMS", w.DWORD), ("dwProductVersionLS", w.DWORD),
+                ("dwFileFlagsMask", w.DWORD), ("dwFileFlags", w.DWORD),
+                ("dwFileOS", w.DWORD), ("dwFileType", w.DWORD),
+                ("dwFileSubtype", w.DWORD), ("dwFileDateMS", w.DWORD),
+                ("dwFileDateLS", w.DWORD)]
+
+
+def file_version(path):
+    """Read Windows PE file version without third-party dependencies."""
+    try:
+        version = ctypes.WinDLL("version")
+        version.GetFileVersionInfoSizeW.argtypes = [w.LPCWSTR, ctypes.POINTER(w.DWORD)]
+        version.GetFileVersionInfoSizeW.restype = w.DWORD
+        version.GetFileVersionInfoW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, ctypes.c_void_p]
+        version.GetFileVersionInfoW.restype = w.BOOL
+        version.VerQueryValueW.argtypes = [ctypes.c_void_p, w.LPCWSTR,
+                                           ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(w.UINT)]
+        version.VerQueryValueW.restype = w.BOOL
+        handle = w.DWORD()
+        size = version.GetFileVersionInfoSizeW(path, ctypes.byref(handle))
+        if not size:
+            return ""
+        buf = ctypes.create_string_buffer(size)
+        if not version.GetFileVersionInfoW(path, 0, size, buf):
+            return ""
+        ptr = ctypes.c_void_p()
+        length = w.UINT()
+        if not version.VerQueryValueW(buf, "\\", ctypes.byref(ptr), ctypes.byref(length)):
+            return ""
+        fi = ctypes.cast(ptr, ctypes.POINTER(_VS_FIXEDFILEINFO)).contents
+        return "%d.%d.%d.%d" % (fi.dwFileVersionMS >> 16, fi.dwFileVersionMS & 0xFFFF,
+                                fi.dwFileVersionLS >> 16, fi.dwFileVersionLS & 0xFFFF)
+    except Exception:
+        return ""
+
+
+def sync_blue_exe():
+    """Keep the colored exe copy in step with Weixin.exe after auto-upgrades.
+
+    WeChat 4.x shuts down an older-version copy when the newer main exe starts,
+    so a stale WeixinBlue.exe silently kills the second account on boot.
+    """
+    exes = []
+    for acc in account_list():
+        p = acc.get("exe", "")
+        if p and os.path.isfile(p) and p.lower() not in [x.lower() for x in exes]:
+            exes.append(p)
+    if len(exes) < 2:
+        return True
+    main = exes[0]
+    mv = file_version(main)
+    if not mv:
+        return True
+    ok = True
+    for copy_exe in exes[1:]:
+        if os.path.dirname(copy_exe).lower() != os.path.dirname(main).lower():
+            continue
+        cv = file_version(copy_exe)
+        if cv == mv:
+            continue
+        try:
+            shutil.copyfile(main, copy_exe)
+            shutil.copystat(main, copy_exe)
+            log("blue exe synced: %s -> %s (%s)" % (cv or "missing", mv, os.path.basename(copy_exe)))
+        except Exception as e:
+            log("WARN blue exe sync failed (%s): %r" % (os.path.basename(copy_exe), e))
+            ok = False
+    return ok
+
+
+# --------------------------------------------------------------------------- #
 # Credentials / junction
 # --------------------------------------------------------------------------- #
 def _norm_path(p):
@@ -774,6 +850,7 @@ def _boot(login=False, force=False):
             log("=== boot aborted: residual WeChat did not exit gracefully; run: python wechat_dual.py stop --force ===")
             return False
 
+    sync_blue_exe()
     net_ok = wait_network(180.0 if login else 30.0)
     ok = _launch_all()
     if not ok and not net_ok and wait_network(45.0):
